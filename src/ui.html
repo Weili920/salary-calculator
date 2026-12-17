@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<title>Salary Calculator</title>
+<style>
+  :root {
+    --bg: #0e1014;           /* = main.cpp kBg */
+    --card: #1b1e25;
+    --card2: #22262e;
+    --line: #2a2e36;
+    --ink: #e8ebf0;
+    --muted: #8a909b;
+    --plus: #7fd4a4;
+    --minus: #f2a097;
+    --accent: #2fa86a;
+    --accent-ink: #8fe0b4;
+    --warn: #e3a548;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); cursor: default;
+         -webkit-user-select: none; user-select: none;
+         font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif; }
+  body.loading { visibility: hidden; }
+  button, input, select { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+  select, input[type=text] { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: #15181d; }
+  input[type=text] { -webkit-user-select: text; user-select: text; text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=text]::placeholder { color: #5d636e; }
+  select { cursor: pointer; }
+  #year { min-width: 150px; }
+  select option { background: var(--card); }
+  .btn { padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card2); cursor: pointer; }
+  .btn:hover:not(:disabled) { border-color: #3a404b; background: #282c35; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .icon { width: 28px; padding: 3px 0; font-size: 15px; line-height: 1.3; }
+
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 18px 10px; }
+  header h1 { margin: 0 auto 0 0; font-size: 16px; font-weight: 650; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(320px, 34vw, 380px) minmax(0, 1fr); gap: 14px; padding: 0 18px 16px; }
+
+  /* the inputs */
+  aside { display: flex; flex-direction: column; min-height: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  .form { flex: 1; min-height: 0; overflow: auto; padding: 6px 16px 12px; }
+  h2 { margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+  .field > label { min-width: 0; }
+  .ctl { display: flex; align-items: center; gap: 6px; flex: none; }
+  .ctl input { width: 112px; }
+  .ctl input.short { width: 48px; }
+  .ctl .unit { min-width: 18px; color: var(--muted); font-size: 13px; }
+  .stepper { display: flex; align-items: center; gap: 4px; }
+  .stepper input { width: 44px; text-align: center; }
+  .hint { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+  .ot { padding: 2px 0 4px; }
+  .ot .ctl { justify-content: flex-end; margin-top: 2px; }
+  .check { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; width: max-content; }
+  .check input { margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .foot { padding: 6px 16px 8px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); }
+  .foot div + div { margin-top: 2px; }
+
+  /* the results */
+  #out { min-height: 0; overflow: auto; padding-right: 4px; }
+  .outhead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .outhead .big { margin-right: auto; }
+  .big { font-size: 13px; color: var(--muted); }
+  .big b { display: block; color: var(--ink); font-size: 30px; line-height: 1.2; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-content: start; }
+  .card { padding: 10px 14px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+  .card h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td { padding: 3px 0; vertical-align: baseline; }
+  td.amt { text-align: right; white-space: nowrap; padding-left: 12px; }
+  td .sub { display: block; font-size: 12px; color: var(--muted); }
+  tr.plus td.amt { color: var(--plus); }
+  tr.minus td.amt { color: var(--minus); }
+  tr.total td { border-top: 1px solid var(--line); padding-top: 6px; font-weight: 650; }
+  tr.total td.amt { font-size: 16px; }
+  .note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+  .note.warn { color: var(--warn); }
+  .empty { margin: 20px 4px; color: var(--muted); }
+
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 7px 14px;
+           border-radius: 9px; background: #23272f; border: 1px solid #3a404b; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  #toast.bad { background: #3a1f22; border-color: rgba(240,104,106,.5); }
+</style>
+</head>
+<body class="loading">
+<header>
+  <h1 data-t="appName"></h1>
+  <select id="year" data-tip="yearLabel"></select>
+  <select id="lang" aria-label="Language">
+    <option value="auto" data-t="langAuto"></option>
+    <option value="en">English</option>
+    <option value="zh-TW">繁體中文</option>
+  </select>
+</header>
+<main>
+  <aside>
+    <div class="form">
+      <h2 data-t="secMonth"></h2>
+      <div class="field"><label for="i-salary" data-t="salary"></label>
+        <span class="ctl"><input type="text" id="i-salary" data-k="salary" inputmode="numeric"><span class="unit" data-t="yuan"></span></span></div>
+      <div class="field"><label for="i-insured" data-t="insured"></label>
+        <span class="ctl"><input type="text" id="i-insured" data-k="insured" inputmode="numeric" data-ph="insuredAuto"><span class="unit" data-t="yuan"></span></span></div>
+      <p class="hint" data-t="insuredNote"></p>
+      <div class="field"><label for="i-deps" data-t="deps"></label>
+        <span class="ctl"><span class="stepper"><button class="btn icon" data-step="deps" data-d="-1" data-tip="fewer">−</button><input type="text" id="i-deps" data-k="deps" inputmode="numeric"><button class="btn icon" data-step="deps" data-d="1" data-tip="more">+</button></span><span class="unit" data-t="persons"></span></span></div>
+      <div class="field"><label for="i-self" data-t="self"></label>
+        <span class="ctl"><select id="i-self" data-k="self"></select></span></div>
+
+      <h2 data-t="secExtra"></h2>
+      <div class="field"><label for="i-bonusMonths" data-t="bonusMonths"></label>
+        <span class="ctl"><input type="text" class="short" id="i-bonusMonths" data-k="bonusMonths" inputmode="decimal"><span class="unit" data-t="monthsUnit"></span></span></div>
+      <div class="field"><label for="i-bonusOther" data-t="bonusOther"></label>
+        <span class="ctl"><input type="text" id="i-bonusOther" data-k="bonusOther" inputmode="numeric"><span class="unit" data-t="yuan"></span></span></div>
+      <div class="ot"><label for="i-wdH" data-t="otWeekday"></label>
+        <span class="ctl"><input type="text" class="short" id="i-wdH" data-k="wdH" inputmode="numeric"><span data-t="otHours"></span><input type="text" class="short" id="i-wdN" data-k="wdN" inputmode="numeric" aria-label="times"><span data-t="otTimes"></span></span></div>
+      <div class="ot"><label for="i-rdH" data-t="otRest"></label>
+        <span class="ctl"><input type="text" class="short" id="i-rdH" data-k="rdH" inputmode="numeric"><span data-t="otHours"></span><input type="text" class="short" id="i-rdN" data-k="rdN" inputmode="numeric" aria-label="times"><span data-t="otTimes"></span></span></div>
+      <div class="ot"><label for="i-hoH" data-t="otHoliday"></label>
+        <span class="ctl"><input type="text" class="short" id="i-hoH" data-k="hoH" inputmode="numeric"><span data-t="otHours"></span><input type="text" class="short" id="i-hoN" data-k="hoN" inputmode="numeric" aria-label="times"><span data-t="otTimes"></span></span></div>
+
+      <h2 data-t="secTax"></h2>
+      <label class="check"><input type="checkbox" id="i-married" data-k="married"><span data-t="married"></span></label>
+      <div class="field"><label for="i-family" data-t="family"></label>
+        <span class="ctl"><span class="stepper"><button class="btn icon" data-step="family" data-d="-1" data-tip="fewer">−</button><input type="text" id="i-family" data-k="family" inputmode="numeric"><button class="btn icon" data-step="family" data-d="1" data-tip="more">+</button></span><span class="unit" data-t="persons"></span></span></div>
+      <p class="hint" data-t="familyNote"></p>
+    </div>
+    <div class="foot" id="foot"></div>
+  </aside>
+  <section id="out">
+    <div class="outhead">
+      <div class="big"><span data-t="cMonth"></span><b id="netMonth"></b></div>
+      <div class="big"><span data-t="yNet"></span><b id="netYear"></b></div>
+      <button class="btn" id="copy" data-t="copy"></button>
+    </div>
+    <p class="empty" id="empty" data-t="salaryEmpty" hidden></p>
+    <div class="cards" id="cards"></div>
+  </section>
+</main>
+<div id="toast" hidden></div>
+<script>
+'use strict';
+// ---------- core (pure: no DOM) ----------
+// tests/core.test.js runs this part (from the line above to the "page" line): keep it free of the
+// DOM and of chrome.webview. Don't change the two marker lines.
+const WORDS = {
+  en: {
+    appName: 'Salary Calculator', langAuto: 'Same as Windows', yearLabel: 'The year whose rates are used', yearOpt: '{1} rates',
+    secMonth: 'Monthly pay', salary: 'Monthly salary', yuan: '', insured: 'Insured salary', insuredAuto: 'As salary',
+    insuredNote: 'Fill in only if your employer insures you at a different amount.',
+    deps: 'Dependents on your health insurance', persons: '', fewer: 'One fewer', more: 'One more', self: 'Your own pension contribution', selfOpt: '{1}%',
+    secExtra: 'Bonuses and overtime', bonusMonths: 'Year-end bonus', monthsUnit: 'months', bonusOther: 'Other bonuses a year',
+    otWeekday: 'Overtime on workdays', otRest: 'Work on rest days (Saturday)', otHoliday: 'Work on national holidays', otHours: 'h ×', otTimes: 'a month',
+    secTax: 'Income tax', married: 'Married, spouse has no income', family: 'Other dependents you claim',
+    familyNote: 'Children, parents and others you support, each with an exemption.',
+    cMonth: 'Take-home a month', yNet: 'Take-home a year', copy: 'Copy', copied: 'Copied', copyFail: "Couldn't copy",
+    salaryEmpty: 'Fill in your monthly salary on the left.',
+    money: 'NT${1}',
+    // the cards
+    hMonth: 'A month', rSalary: 'Salary', rOvertime: 'Overtime pay', rLabor: 'Labor insurance', rLaborSub: 'Ordinary {1} + employment {2}',
+    rHealth: 'Health insurance', rHealthSub: '{1} a person × {2}', rSelf: 'Your pension contribution ({1}%)', rNet: 'Take-home',
+    grades: 'Insured at {1} for labor and {2} for health insurance; pension wage {3}.',
+    partTime: 'Below the minimum wage ({1}): labor insurance uses the part-time grades.',
+    hYear: 'A year', ySalary: 'Salary × 12', yBonus: 'Bonuses', yOvertime: 'Overtime × 12', yInsurance: 'Labor and health insurance × 12',
+    ySelf: 'Your pension contribution × 12', ySupplement: 'Supplementary health premium', ySupplementSub: '{1}% of bonuses above {2}',
+    yTax: 'Income tax (estimate)', yNetRow: 'Take-home', yAvg: 'About {1} a month on average.',
+    yPension: 'Your pension account gets {1} a year: {2} from your employer, {3} from you.', yPensionEmployer: 'Your employer puts {1} a year in your pension account.',
+    hTax: 'Income tax', tSalary: 'Salary income', tSalarySub: 'Salary and bonuses, less your pension contribution', tSpecial: 'Salary deduction',
+    tExempt: 'Exemptions', tExemptSub: '{1} × {2}', tStandard: 'Standard deduction', tBasic: 'Basic living expense difference',
+    tBasicSub: '{1} × {2}, less exemptions and deductions', tNet: 'Net taxable income', tTax: 'Tax ({1}% bracket)', tTaxZero: 'Tax',
+    tSaving: 'Your pension contribution saves {1} of tax a year.',
+    tNote: 'Income of {1}, filed in May {2}: salary only, with the standard deduction. Overtime within the legal limit is tax-free. Monthly withholding may differ and is settled when you file.',
+    hEmployer: 'What your employer pays a month', eLabor: 'Labor insurance', eHealth: 'Health insurance', eHealthSub: 'With {1} average dependents',
+    ePension: 'Pension (6%)', eFund: 'Wage arrears fund', eTotal: 'Cost of you, salary included',
+    eNote: 'Occupational accident insurance depends on the industry and isn\'t included.',
+    hOvertime: 'Overtime pay a month', oHourly: 'Hourly wage', oHourlySub: 'Salary ÷ 240', oWeekday: 'Workdays', oRest: 'Rest days', oHoliday: 'National holidays',
+    oSub: '{1} h × {2}', oHours: 'Overtime hours this month: {1}', oOver: 'More than the 46 hours of overtime a month the law allows.',
+    oNote: 'Workdays: the first 2 hours ×1⅓, the next 2 ×1⅔. Rest days: the first 2 hours ×1⅓, up to 8 ×1⅔, up to 12 ×2⅔. National holidays: a day\'s wage for up to 8 hours, then ×1⅓ and ×1⅔.',
+    oNone: 'Fill in overtime on the left to see it here.',
+    provHealthGrades: 'The {1} health-insurance grades are the Ministry of Health\'s draft until they are final.',
+    provBasicLiving: 'The basic living expense for {1} income is that of the year before until the new one is announced.',
+    foot: 'v{1} · Rates of {2}, {3}', stLatest: 'up to date', stUpdated: 'just updated', stOffline: "couldn't check for updates",
+    stChecking: 'checking for updates…', stNewer: 'a newer version of the app is needed for the latest rates',
+    disclaimer: 'An estimate for an employee with one employer; your payslip may differ.',
+    sumTitle: 'Salary estimate ({1} rates)', sumLine: '{1}: {2}', sumSign: '{1}{2}',
+  },
+  'zh-TW': {
+    appName: '薪資試算', langAuto: '跟隨 Windows', yearLabel: '套用哪一年的費率', yearOpt: '{1} 年費率',
+    secMonth: '每月', salary: '月薪', yuan: '元', insured: '投保薪資', insuredAuto: '同月薪',
+    insuredNote: '公司用不同金額幫你投保時才要填。',
+    deps: '健保眷屬', persons: '人', fewer: '少一人', more: '多一人', self: '勞退自提', selfOpt: '{1}%',
+    secExtra: '獎金與加班', bonusMonths: '年終獎金', monthsUnit: '個月', bonusOther: '其他獎金（全年）',
+    otWeekday: '平日加班', otRest: '休息日（週六）出勤', otHoliday: '國定假日出勤', otHours: '小時 ×', otTimes: '次／月',
+    secTax: '所得稅', married: '已婚，配偶沒有收入', family: '其他扶養親屬',
+    familyNote: '子女、父母等受扶養的人，每人一份免稅額。',
+    cMonth: '每月實領', yNet: '全年實領', copy: '複製', copied: '已複製', copyFail: '無法複製',
+    salaryEmpty: '在左邊填入月薪。',
+    money: '{1} 元',
+    hMonth: '每月', rSalary: '月薪', rOvertime: '加班費', rLabor: '勞保', rLaborSub: '普通事故 {1}＋就業保險 {2}',
+    rHealth: '健保', rHealthSub: '{1} × {2} 人', rSelf: '勞退自提（{1}%）', rNet: '實領',
+    grades: '勞保投保薪資 {1}，健保投保金額 {2}，勞退提繳工資 {3}。',
+    partTime: '低於最低工資（{1}）：勞保用部分工時的級距。',
+    hYear: '全年', ySalary: '月薪 × 12', yBonus: '獎金', yOvertime: '加班費 × 12', yInsurance: '勞健保 × 12',
+    ySelf: '勞退自提 × 12', ySupplement: '二代健保補充保費', ySupplementSub: '獎金超過 {2} 的部分 × {1}%',
+    yTax: '所得稅（估算）', yNetRow: '實領', yAvg: '平均每月約 {1}。',
+    yPension: '勞退個人帳戶一年存入 {1}：公司 {2}，自提 {3}。', yPensionEmployer: '公司一年幫你提繳 {1} 到勞退個人帳戶。',
+    hTax: '所得稅', tSalary: '薪資所得', tSalarySub: '月薪和獎金，扣掉勞退自提', tSpecial: '薪資所得特別扣除額',
+    tExempt: '免稅額', tExemptSub: '{1} × {2} 人', tStandard: '標準扣除額', tBasic: '基本生活費差額',
+    tBasicSub: '{1} × {2} 人，減掉免稅額和扣除額', tNet: '綜合所得淨額', tTax: '應納稅額（{1}% 級距）', tTaxZero: '應納稅額',
+    tSaving: '勞退自提一年少繳 {1} 的稅。',
+    tNote: '{3} 年度所得，{2} 年 5 月申報；只算薪資、用標準扣除額。法定時數內的加班費免稅。每月預扣的稅可能不同，報稅時多退少補。',
+    hEmployer: '公司每月負擔', eLabor: '勞保', eHealth: '健保', eHealthSub: '含平均眷口數 {1}',
+    ePension: '勞退提繳（6%）', eFund: '積欠工資墊償基金', eTotal: '連同月薪的人事成本',
+    eNote: '職業災害保險費依行業別不同，沒有算進去。',
+    hOvertime: '每月加班費', oHourly: '時薪', oHourlySub: '月薪 ÷ 240', oWeekday: '平日', oRest: '休息日', oHoliday: '國定假日',
+    oSub: '{1} 小時 × {2} 次', oHours: '本月加班時數：{1} 小時', oOver: '超過法定每月 46 小時的加班上限。',
+    oNote: '平日：前 2 小時 ×1⅓，再 2 小時 ×1⅔。休息日：前 2 小時 ×1⅓，第 3～8 小時 ×1⅔，第 9～12 小時 ×2⅔。國定假日：8 小時內加給一日工資，之後 ×1⅓、×1⅔。',
+    oNone: '在左邊填入加班時數就會算在這裡。',
+    provHealthGrades: '{1} 年的健保級距用衛福部預告的草案，正式公告後更新。',
+    provBasicLiving: '{2} 年度的基本生活費還沒公告，暫用前一年度的金額。',
+    foot: 'v{1}・費率資料 {2}，{3}', stLatest: '已是最新', stUpdated: '剛更新', stOffline: '無法檢查更新',
+    stChecking: '正在檢查更新…', stNewer: '最新的費率需要新版程式',
+    disclaimer: '以有固定雇主的受僱者試算，實際以薪資單為準。',
+    sumTitle: '薪資試算（{1} 年費率）', sumLine: '{1}：{2}', sumSign: '{1}{2}',
+  },
+};
+let lang = 'en';
+function setLanguage(l) { lang = Object.prototype.hasOwnProperty.call(WORDS, l) ? l : 'en'; }
+function tr(key, ...args) {
+  const s = WORDS[lang][key] !== undefined ? WORDS[lang][key] : WORDS.en[key];
+  if (s === undefined) return key;
+  return s.replace(/\{(\d)\}/g, (m, i) => (args[i - 1] === undefined ? m : String(args[i - 1])));
+}
+function num(n) { return Math.round(n).toLocaleString('en-US'); }
+function money(n) { return tr('money', num(n)); }
+
+// The rates: rules.json in the repo (copied into BUILTIN_RULES by tools/sync-rules.mjs). The app
+// takes the newest of BUILTIN_RULES, the copy it saved last time, and the one it fetches from
+// RULES_URL. Rules whose schema is above RULES_SCHEMA need a newer app and are never used.
+const RULES_SCHEMA = 1;
+const RULES_URL = 'https://raw.githubusercontent.com/Weili920/salary-calculator/main/rules.json';
+// node tools/sync-rules.mjs --write rewrites the next line from rules.json.
+const BUILTIN_RULES = {"schema":1,"updated":"2026-12-17","sources":{"labor":"https://www.bli.gov.tw/0005475.html","health":"https://www.nhi.gov.tw/ch/cp-19421-f9533-2569-1.html","pension":"https://www.bli.gov.tw/0013083.html","tax":"https://www.mof.gov.tw/"},"years":{"2026":{"minWage":29500,"labor":{"ordinary":0.115,"employment":0.01,"employee":0.2,"employer":0.7,"grades":[29500,30300,31800,33300,34800,36300,38200,40100,42000,43900,45800],"partTime":[11100,12540,13500,15840,16500,17280,17880,19047,20008,21009,22000,23100,24000,25250,26400,27600,28590]},"health":{"rate":0.0517,"employee":0.3,"employer":0.6,"employerDependents":0.56,"maxDependents":3,"grades":[29500,30300,31800,33300,34800,36300,38200,40100,42000,43900,45800,48200,50600,53000,55400,57800,60800,63800,66800,69800,72800,76500,80200,83900,87600,92100,96600,101100,105600,110100,115500,120900,126300,131700,137100,142500,147900,150000,156400,162800,169200,175600,182000,189500,197000,204500,212000,219500,228200,236900,245600,254300,263000,273000,283000,293000,303000,313000],"supplement":0.0211,"bonusTimes":4},"pension":{"employer":0.06,"selfMax":0.06,"grades":[1500,3000,4500,6000,7500,8700,9900,11100,12540,13500,15840,16500,17280,17880,19047,20008,21009,22000,23100,24000,25250,26400,27600,28590,29500,30300,31800,33300,34800,36300,38200,40100,42000,43900,45800,48200,50600,53000,55400,57800,60800,63800,66800,69800,72800,76500,80200,83900,87600,92100,96600,101100,105600,110100,115500,120900,126300,131700,137100,142500,147900,150000]},"wageFund":0.00025,"tax":{"exemption":101000,"standard":136000,"standardMarried":272000,"salaryDeduction":227000,"basicLiving":220000,"brackets":[[610000,0.05],[1380000,0.12],[2770000,0.2],[5190000,0.3],[null,0.4]]},"provisional":[]},"2027":{"minWage":30900,"labor":{"ordinary":0.12,"employment":0.01,"employee":0.2,"employer":0.7,"grades":[30900,31800,33300,34800,36300,38200,40100,42000,43900,45800],"partTime":[11100,12540,13500,15840,16500,17280,17880,19047,20008,21009,22000,23100,24000,25250,26400,27600,28590,29500]},"health":{"rate":0.0517,"employee":0.3,"employer":0.6,"employerDependents":0.56,"maxDependents":3,"grades":[30900,31800,33300,34800,36300,38200,40100,42000,43900,45800,48200,50600,53000,55400,57800,60800,63800,66800,69800,72800,76500,80200,83900,87600,92100,96600,101100,105600,110100,115500,120900,126300,131700,137100,142500,147900,150000,156400,162800,169200,175600,182000,189500,197000,204500,212000,219500,228200,236900,245600,254300,263000,273000,283000,293000,303000,313000],"supplement":0.0211,"bonusTimes":4},"pension":{"employer":0.06,"selfMax":0.06,"grades":[1500,3000,4500,6000,7500,8700,9900,11100,12540,13500,15840,16500,17280,17880,19047,20008,21009,22000,23100,24000,25250,26400,27600,28590,29500,30900,31800,33300,34800,36300,38200,40100,42000,43900,45800,48200,50600,53000,55400,57800,60800,63800,66800,69800,72800,76500,80200,83900,87600,92100,96600,101100,105600,110100,115500,120900,126300,131700,137100,142500,147900,150000]},"wageFund":0.00025,"tax":{"exemption":101000,"standard":136000,"standardMarried":272000,"salaryDeduction":227000,"basicLiving":220000,"brackets":[[610000,0.05],[1380000,0.12],[2770000,0.2],[5190000,0.3],[null,0.4]]},"provisional":["healthGrades","basicLiving"]}}};
+
+const isNum = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const isRate = v => isNum(v) && v < 1;
+const isGrades = g => Array.isArray(g) && g.length > 0 && g.every((v, i) => isNum(v) && v > 0 && (i === 0 || v > g[i - 1]));
+function checkYear(y) {
+  if (!y || typeof y !== 'object' || !isNum(y.minWage)) return false;
+  const l = y.labor, h = y.health, p = y.pension, t = y.tax;
+  if (!l || !isRate(l.ordinary) || !isRate(l.employment) || !isRate(l.employee) || !isRate(l.employer) || !isGrades(l.grades)) return false;
+  if (l.partTime !== undefined && !(Array.isArray(l.partTime) && (!l.partTime.length || isGrades(l.partTime.concat(l.grades[0]))))) return false;
+  if (!h || !isRate(h.rate) || !isRate(h.employee) || !isRate(h.employer) || !isNum(h.employerDependents) || !Number.isInteger(h.maxDependents)) return false;
+  if (!isGrades(h.grades) || !isRate(h.supplement) || !isNum(h.bonusTimes)) return false;
+  if (!p || !isRate(p.employer) || !isRate(p.selfMax) || !isGrades(p.grades) || !isRate(y.wageFund)) return false;
+  if (!t || !['exemption', 'standard', 'standardMarried', 'salaryDeduction', 'basicLiving'].every(k => isNum(t[k]))) return false;
+  const b = t.brackets;
+  if (!Array.isArray(b) || !b.length || b.some((x, i) => !Array.isArray(x) || x.length !== 2 || !isRate(x[1]) ||
+      (i < b.length - 1 ? !(isNum(x[0]) && (i === 0 || x[0] > b[i - 1][0])) : x[0] !== null))) return false;
+  return y.provisional === undefined || (Array.isArray(y.provisional) && y.provisional.every(k => typeof k === 'string'));
+}
+function checkRules(r) {
+  if (!r || typeof r !== 'object' || !Number.isInteger(r.schema) || r.schema < 1) return false;
+  if (typeof r.updated !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.updated) || !r.years || typeof r.years !== 'object') return false;
+  const ys = Object.keys(r.years);
+  return ys.length > 0 && ys.every(y => /^\d{4}$/.test(y) && checkYear(r.years[y]));
+}
+function usableRules(r) { return checkRules(r) && r.schema <= RULES_SCHEMA; }
+function ruleYears(r) { return Object.keys(r.years).map(Number).sort((a, b) => a - b); }
+// Whether `a` should replace `b`: updated later, or on the same day with more years.
+function newerRules(a, b) { return a.updated > b.updated || (a.updated === b.updated && ruleYears(a).length > ruleYears(b).length); }
+function pickRules(cands) {
+  let best = null;
+  for (const r of cands) if (usableRules(r) && (!best || newerRules(r, best))) best = r;
+  return best;
+}
+// The year shown first: this year if the rules have it, else the nearest one.
+function autoYear(r, thisYear) {
+  const ys = ruleYears(r);
+  if (ys.includes(thisYear)) return thisYear;
+  const before = ys.filter(y => y < thisYear);
+  return before.length ? before[before.length - 1] : ys[0];
+}
+
+// The inputs, kept as numbers in this order (settings.txt: inputs=...).
+const INPUTS = [
+  ['salary', 40000, 0, 9999999], ['insured', 0, 0, 9999999], ['deps', 0, 0, 10], ['self', 0, 0, 6],
+  ['bonusMonths', 1, 0, 24], ['bonusOther', 0, 0, 99999999],
+  ['wdH', 0, 0, 4], ['wdN', 0, 0, 31], ['rdH', 0, 0, 12], ['rdN', 0, 0, 10], ['hoH', 0, 0, 12], ['hoN', 0, 0, 15],
+  ['married', 0, 0, 1], ['family', 0, 0, 20],
+];
+const DECIMAL = new Set(['bonusMonths']);
+// A number typed by a person: digits with commas, spaces or a "NT$"; NaN if it isn't one.
+function parseAmount(s) {
+  const t = String(s).replace(/[,\s]|NT\$|\$|元/gi, '');
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : /^\.\d+$/.test(t) ? Number(t) : NaN;
+}
+function clampInput(k, v) {
+  const d = INPUTS.find(x => x[0] === k);
+  if (!d || !Number.isFinite(v)) return d ? d[1] : 0;
+  const x = DECIMAL.has(k) ? Math.round(v * 100) / 100 : Math.round(v);
+  return Math.min(d[3], Math.max(d[2], x));
+}
+function parseInputs(s) {
+  const parts = String(s || '').split(','), o = {};
+  INPUTS.forEach(([k, def], i) => {
+    const v = parts[i] !== undefined && parts[i] !== '' ? parseAmount(parts[i]) : NaN;
+    o[k] = Number.isNaN(v) ? def : clampInput(k, v);
+  });
+  return o;
+}
+function inputsString(o) { return INPUTS.map(([k]) => String(clampInput(k, o[k]))).join(','); }
+
+// Money is rounded to whole dollars, half up, as the insurance tables are (toFixed drops float noise).
+function rnd(x) { return Math.round(Number(x.toFixed(6))); }
+function gradeOf(grades, amount) {
+  for (const g of grades) if (amount <= g) return g;
+  return grades[grades.length - 1];
+}
+// Below the first grade (the minimum wage) labor insurance uses the part-time grades.
+function laborGrade(y, amount) {
+  const g = y.labor.grades, pt = y.labor.partTime || [];
+  return amount < g[0] && pt.length ? gradeOf(pt.concat(g[0]), amount) : gradeOf(g, amount);
+}
+
+// Hours paid for one stretch of overtime, as multiples of the hourly wage (Labor Standards Act 24, 39).
+const clampH = (h, lo, hi) => Math.max(0, Math.min(h, hi) - lo);
+function weekdayUnits(h) { return clampH(h, 0, 2) * 4 / 3 + clampH(h, 2, 4) * 5 / 3; }
+function restDayUnits(h) { return clampH(h, 0, 2) * 4 / 3 + clampH(h, 2, 8) * 5 / 3 + clampH(h, 8, 12) * 8 / 3; }
+function holidayUnits(h) { return h > 0 ? 8 + clampH(h, 8, 10) * 4 / 3 + clampH(h, 10, 12) * 5 / 3 : 0; }
+function overtime(salary, I) {
+  const hourly = salary / 240;
+  const weekday = rnd(hourly * weekdayUnits(I.wdH) * I.wdN), rest = rnd(hourly * restDayUnits(I.rdH) * I.rdN);
+  const holiday = rnd(hourly * holidayUnits(I.hoH) * I.hoN);
+  // Hours that count toward the 46 a month: a national holiday's first 8 hours don't.
+  const hours = I.wdH * I.wdN + I.rdH * I.rdN + Math.max(0, I.hoH - 8) * I.hoN;
+  return { hourly, weekday, rest, holiday, total: weekday + rest + holiday, hours };
+}
+
+// Income tax on salary for a year: standard deduction, the salary deduction, exemptions and the
+// basic living expense difference, then the brackets.
+function incomeTax(t, salaryIncome, married, family) {
+  const persons = 1 + (married ? 1 : 0) + family;
+  const special = Math.min(Math.max(0, salaryIncome), t.salaryDeduction);
+  const exempt = persons * t.exemption, std = married ? t.standardMarried : t.standard;
+  const basic = Math.max(0, persons * t.basicLiving - (exempt + std));
+  const net = Math.max(0, salaryIncome - special - exempt - std - basic);
+  let tax = 0, lo = 0, rate = 0;
+  for (const [cap, r] of t.brackets) {
+    const hi = cap === null ? Infinity : cap;
+    if (net > lo) { tax += (Math.min(net, hi) - lo) * r; rate = r; }
+    if (net <= hi) break;
+    lo = hi;
+  }
+  return { persons, special, exempt, std, basic, net, tax: rnd(tax), rate };
+}
+
+// Everything for one set of inputs under one year's rates.
+function calc(y, I) {
+  const salary = I.salary, base = I.insured > 0 ? I.insured : salary;
+  const lg = laborGrade(y, base), hg = gradeOf(y.health.grades, base), pg = gradeOf(y.pension.grades, base);
+  const L = y.labor, H = y.health;
+  const labor = { ordinary: rnd(lg * L.ordinary * L.employee), employment: rnd(lg * L.employment * L.employee) };
+  labor.total = labor.ordinary + labor.employment;
+  const people = 1 + Math.min(I.deps, H.maxDependents), perPerson = rnd(hg * H.rate * H.employee);
+  const health = { perPerson, people, total: perPerson * people };
+  const self = rnd(pg * I.self / 100);
+  const ot = overtime(salary, I);
+  const netMonth = salary + ot.total - labor.total - health.total - self;
+  const employer = {
+    labor: rnd(lg * L.ordinary * L.employer) + rnd(lg * L.employment * L.employer),
+    health: rnd(hg * H.rate * H.employer * (1 + H.employerDependents)),
+    pension: rnd(pg * y.pension.employer),
+    fund: rnd(lg * y.wageFund),
+  };
+  employer.total = salary + employer.labor + employer.health + employer.pension + employer.fund;
+  const bonus = rnd(I.bonusMonths * salary) + I.bonusOther;
+  const supplementBase = H.bonusTimes * hg, supplement = rnd(Math.max(0, bonus - supplementBase) * H.supplement);
+  const salaryIncome = 12 * salary + bonus - 12 * self;
+  const tax = incomeTax(y.tax, salaryIncome, I.married, I.family);
+  const taxSaved = incomeTax(y.tax, salaryIncome + 12 * self, I.married, I.family).tax - tax.tax;
+  const netYear = 12 * netMonth + bonus - supplement - tax.tax;
+  return {
+    lg, hg, pg, partTime: base < L.grades[0], labor, health, self, ot, netMonth, employer, bonus, supplementBase, supplement,
+    salaryIncome, tax, taxSaved, netYear, pensionYear: 12 * (employer.pension + self),
+  };
+}
+
+// The cards as rows: [label, amount, sign (+, - or =), sub-label]. The page and Copy both use them.
+function pct(r) { return String(Math.round(r * 10000) / 100); }
+function cards(y, year, I, c) {
+  const out = [];
+  const month = [[tr('rSalary'), I.salary, '+']];
+  if (c.ot.total) month.push([tr('rOvertime'), c.ot.total, '+']);
+  month.push([tr('rLabor'), c.labor.total, '-', tr('rLaborSub', num(c.labor.ordinary), num(c.labor.employment))]);
+  month.push([tr('rHealth'), c.health.total, '-', tr('rHealthSub', num(c.health.perPerson), c.health.people)]);
+  if (c.self) month.push([tr('rSelf', I.self), c.self, '-']);
+  month.push([tr('rNet'), c.netMonth, '=']);
+  const mNotes = [tr('grades', num(c.lg), num(c.hg), num(c.pg))];
+  if (c.partTime) mNotes.push(tr('partTime', num(y.minWage)));
+  out.push({ id: 'month', title: tr('hMonth'), rows: month, notes: mNotes });
+
+  const yr = [[tr('ySalary'), 12 * I.salary, '+']];
+  if (c.bonus) yr.push([tr('yBonus'), c.bonus, '+']);
+  if (c.ot.total) yr.push([tr('yOvertime'), 12 * c.ot.total, '+']);
+  yr.push([tr('yInsurance'), 12 * (c.labor.total + c.health.total), '-']);
+  if (c.self) yr.push([tr('ySelf'), 12 * c.self, '-']);
+  if (c.supplement) yr.push([tr('ySupplement'), c.supplement, '-', tr('ySupplementSub', pct(y.health.supplement), money(c.supplementBase))]);
+  yr.push([tr('yTax'), c.tax.tax, '-']);
+  yr.push([tr('yNetRow'), c.netYear, '=']);
+  out.push({ id: 'year', title: tr('hYear'), rows: yr,
+    notes: [tr('yAvg', money(c.netYear / 12)), c.self ? tr('yPension', money(c.pensionYear), money(12 * c.employer.pension), money(12 * c.self))
+      : tr('yPensionEmployer', money(c.pensionYear))] });
+
+  const t = c.tax, tx = [[tr('tSalary'), c.salaryIncome, '+', tr('tSalarySub')], [tr('tSpecial'), t.special, '-']];
+  tx.push([tr('tExempt'), t.exempt, '-', tr('tExemptSub', num(y.tax.exemption), t.persons)]);
+  tx.push([tr('tStandard'), t.std, '-']);
+  if (t.basic) tx.push([tr('tBasic'), t.basic, '-', tr('tBasicSub', num(y.tax.basicLiving), t.persons)]);
+  tx.push([tr('tNet'), t.net, '=']);
+  tx.push([t.rate ? tr('tTax', pct(t.rate)) : tr('tTaxZero'), t.tax, '=']);
+  const tNotes = [];
+  if (c.taxSaved > 0) tNotes.push(tr('tSaving', money(c.taxSaved)));
+  tNotes.push(tr('tNote', year, year + 1, year - 1911));
+  out.push({ id: 'tax', title: tr('hTax'), rows: tx, notes: tNotes });
+
+  const e = c.employer;
+  out.push({ id: 'employer', title: tr('hEmployer'), rows: [
+    [tr('eLabor'), e.labor, ''], [tr('eHealth'), e.health, '', tr('eHealthSub', y.health.employerDependents)],
+    [tr('ePension'), e.pension, ''], [tr('eFund'), e.fund, ''], [tr('eTotal'), e.total, '='],
+  ], notes: [tr('eNote')] });
+
+  const o = c.ot, ov = [[tr('oHourly'), o.hourly, '', tr('oHourlySub')]];
+  if (I.wdH && I.wdN) ov.push([tr('oWeekday'), o.weekday, '+', tr('oSub', I.wdH, I.wdN)]);
+  if (I.rdH && I.rdN) ov.push([tr('oRest'), o.rest, '+', tr('oSub', I.rdH, I.rdN)]);
+  if (I.hoH && I.hoN) ov.push([tr('oHoliday'), o.holiday, '+', tr('oSub', I.hoH, I.hoN)]);
+  if (o.total) ov.push([tr('rOvertime'), o.total, '=']);
+  const oNotes = o.total ? [tr('oHours', o.hours)] : [tr('oNone')];
+  if (o.hours > 46) oNotes.push('!' + tr('oOver'));
+  oNotes.push(tr('oNote'));
+  out.push({ id: 'overtime', title: tr('hOvertime'), rows: ov, notes: oNotes });
+  return out;
+}
+function provisionalNotes(y, year) {
+  return (y.provisional || []).filter(k => k === 'healthGrades' || k === 'basicLiving')
+    .map(k => tr(k === 'healthGrades' ? 'provHealthGrades' : 'provBasicLiving', year, year - 1911));
+}
+function signed(sign, n) { return sign === '-' && n ? '−' + money(n) : money(n); }
+function summaryText(y, year, I, c) {
+  const lines = [tr('sumTitle', year), tr('sumLine', tr('cMonth'), money(c.netMonth)), tr('sumLine', tr('yNet'), money(c.netYear))];
+  for (const card of cards(y, year, I, c)) {
+    if (card.id === 'overtime' && !c.ot.total) continue;
+    lines.push('', card.title);
+    for (const [label, n, sign] of card.rows) lines.push(tr('sumLine', label, signed(sign, n)));
+  }
+  return lines.join('\n');
+}
+
+// ---------- page ----------
+const $ = id => document.getElementById(id);
+const host = window.chrome && window.chrome.webview;
+let B = null;  // the app's boot message
+let S = { lang: 'auto', year: 0, inputs: '' };
+let RULES = BUILTIN_RULES, rulesStatus = 'checking', I = parseInputs(''), year = 0, toastTimer = 0, saveTimer = 0;
+
+function send(m) {
+  if (host) host.postMessage(m);
+  else if (m === 'ready') setTimeout(() => receive({ t: 'boot', ui: /^zh/i.test(navigator.language) ? 'zh-TW' : 'en', version: '0.0.0', settings: S, rules: '', test: false }), 0);
+}
+function toast(text, bad) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.toggle('bad', !!bad);
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2000);
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function yr() { return RULES.years[String(year)]; }
+
+function shown(k, v) {
+  if (k === 'insured' && !v) return '';
+  return DECIMAL.has(k) ? String(v) : num(v);
+}
+function fillInputs(except) {
+  document.querySelectorAll('[data-k]').forEach(e => {
+    const k = e.dataset.k;
+    if (e === except) return;
+    if (e.type === 'checkbox') e.checked = !!I[k];
+    else e.value = e.tagName === 'SELECT' ? String(I[k]) : shown(k, I[k]);
+  });
+}
+function saveInputs() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => send('set:inputs=' + inputsString(I)), 400);
+}
+
+function renderCards() {
+  const y = yr();
+  const ok = I.salary > 0 && y;
+  $('empty').hidden = !!ok;
+  $('cards').hidden = !ok;
+  $('copy').disabled = !ok;
+  if (!ok) { $('netMonth').textContent = '—'; $('netYear').textContent = '—'; return; }
+  const c = calc(y, I);
+  $('netMonth').textContent = money(c.netMonth);
+  $('netYear').textContent = money(c.netYear);
+  const boxes = cards(y, year, I, c).map(card => {
+    const box = el('div', 'card');
+    box.dataset.card = card.id;
+    box.append(el('h3', '', card.title));
+    const table = el('table');
+    for (const [label, n, sign, sub] of card.rows) {
+      const tr_ = el('tr', sign === '+' ? 'plus' : sign === '-' ? 'minus' : sign === '=' ? 'total' : '');
+      const td = el('td', '', label);
+      if (sub) td.append(el('span', 'sub', sub));
+      tr_.append(td, el('td', 'amt', signed(sign, n)));
+      table.append(tr_);
+    }
+    box.append(table);
+    for (const n of card.notes) box.append(el('p', 'note' + (n[0] === '!' ? ' warn' : ''), n[0] === '!' ? n.slice(1) : n));
+    return box;
+  });
+  $('cards').replaceChildren(...boxes);
+}
+
+function renderFoot() {
+  const st = { checking: 'stChecking', latest: 'stLatest', updated: 'stUpdated', offline: 'stOffline', newer: 'stNewer' }[rulesStatus];
+  const lines = [tr('foot', B ? B.version : '', RULES.updated, tr(st))];
+  if (yr()) lines.push(...provisionalNotes(yr(), year));
+  lines.push(tr('disclaimer'));
+  $('foot').replaceChildren(...lines.map(t => el('div', '', t)));
+}
+
+function fillYears() {
+  const ys = ruleYears(RULES);
+  if (!ys.includes(year)) year = S.year && ys.includes(S.year) ? S.year : autoYear(RULES, new Date().getFullYear());
+  $('year').replaceChildren(...ys.map(v => new Option(tr('yearOpt', v), String(v))));
+  $('year').value = String(year);
+}
+
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  document.title = tr('appName');
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = tr(e.dataset.t); });
+  document.querySelectorAll('[data-tip]').forEach(e => { e.title = tr(e.dataset.tip); e.setAttribute('aria-label', tr(e.dataset.tip)); });
+  document.querySelectorAll('[data-ph]').forEach(e => { e.placeholder = tr(e.dataset.ph); });
+  const self = $('i-self');
+  self.replaceChildren(...[0, 1, 2, 3, 4, 5, 6].map(v => new Option(tr('selfOpt', v), String(v))));
+  fillYears();
+  fillInputs();
+}
+
+function renderAll() { renderCards(); renderFoot(); }
+
+// Fetches rules.json from the repo; newer rules are used at once and saved for next time.
+async function refreshRules(url) {
+  rulesStatus = 'checking';
+  renderFoot();
+  try {
+    const r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error(String(r.status));
+    const j = await r.json();
+    if (checkRules(j) && j.schema > RULES_SCHEMA) rulesStatus = 'newer';
+    else if (!usableRules(j)) throw new Error('bad rules');
+    else if (newerRules(j, RULES)) {
+      RULES = j;
+      rulesStatus = 'updated';
+      send('rules:' + JSON.stringify(j));
+      fillYears();
+      renderAll();
+      return;
+    } else rulesStatus = 'latest';
+  } catch (e) {
+    rulesStatus = 'offline';
+  }
+  renderFoot();
+}
+
+function receive(m) {
+  if (m.t === 'boot') {
+    const first = !B;
+    B = m;
+    S = Object.assign({}, S, m.settings);
+    setLanguage(m.ui);
+    $('lang').value = S.lang;
+    if (first) {
+      let saved = null;
+      try { saved = m.rules ? JSON.parse(m.rules) : null; } catch (e) { saved = null; }
+      RULES = pickRules([BUILTIN_RULES, saved]) || BUILTIN_RULES;
+      I = parseInputs(S.inputs);
+    }
+    applyLanguage();
+    renderAll();
+    document.body.classList.remove('loading');
+    if (first && (host || m.rulesUrl)) refreshRules(m.rulesUrl || RULES_URL);
+    else if (first) { rulesStatus = 'latest'; renderFoot(); }
+  } else if (m.t === 'toast') {
+    toast(tr(m.key), true);
+  }
+}
+
+// Typing changes the results at once; leaving the field tidies what was typed.
+document.querySelectorAll('[data-k]').forEach(e => {
+  const k = e.dataset.k;
+  if (e.type === 'checkbox' || e.tagName === 'SELECT') {
+    e.onchange = () => { I[k] = clampInput(k, e.type === 'checkbox' ? (e.checked ? 1 : 0) : Number(e.value)); saveInputs(); renderCards(); };
+    return;
+  }
+  e.oninput = () => {
+    const v = e.value.trim() === '' ? 0 : parseAmount(e.value);
+    if (Number.isNaN(v)) return;
+    I[k] = clampInput(k, v);
+    saveInputs();
+    renderCards();
+  };
+  e.onblur = () => { e.value = shown(k, I[k]); };
+  e.onfocus = () => { if (!DECIMAL.has(k)) e.value = e.value.replace(/,/g, ''); };
+});
+document.querySelectorAll('[data-step]').forEach(b => {
+  b.onclick = () => { const k = b.dataset.step; I[k] = clampInput(k, I[k] + Number(b.dataset.d)); fillInputs(); saveInputs(); renderCards(); };
+});
+$('year').onchange = () => { year = Number($('year').value); S.year = year; send('set:year=' + year); renderAll(); };
+$('lang').onchange = () => send('lang:' + $('lang').value);
+$('copy').onclick = () => {
+  if (!yr() || !I.salary) return;
+  send('copy:' + summaryText(yr(), year, I, calc(yr(), I)));
+  toast(tr('copied'));
+};
+document.addEventListener('keydown', e => {
+  if (e.key === 'F5' || (e.ctrlKey && /^[rpfgu]$/i.test(e.key))) e.preventDefault();
+});
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => e.preventDefault());
+if (host) host.addEventListener('message', e => receive(e.data));
+send('ready');
+</script>
+</body>
+</html>
